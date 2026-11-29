@@ -1,0 +1,66 @@
+@startuml
+!define RELATIVE_INCLUDE
+
+title Диаграмма компонентов — Кредитный конвейер и Система скоринга
+
+top to bottom direction
+
+!include C4_Component.puml
+
+Person(newClient, "Потенциальный клиент", "")
+Person(client, "Клиент банка", "")
+Person(creditManager, "Менеджер отдела кредитования", "")
+Person(frontManager, "Менеджер отделения", "")
+
+System(site, "Сайт", "PHP, React.js. Форма заявки на кредит")
+System(ib, "Интернет-банк", "ASP.NET. Предодобренные предложения, заявка, СМС-код")
+System(abs, "АБС", "Выдача кредита; продолжение заявки в отделении")
+System(sms, "СМС-шлюз", "Отправка СМС")
+System_Ext(bki, "Бюро кредитных историй", "REST API")
+
+System_Boundary(cc, "Кредитный конвейер") {
+  Component(ccApi, "API-шлюз конвейера", "Java Spring (новый)", "Приём заявок из ИБ/сайта, выдача офферов, поиск заявки для АБС; идемпотентность, throttling")
+  Component(bpm, "BPMN-движок Camunda", "Camunda (существующий)", "Процесс обработки заявки, маршрутизация по статусам")
+  Component(offers, "Модуль предодобренных предложений", "Java (новый)", "Очередь событий, планировщик скорингов вне пиков, хранение офферов")
+  Component(scoringInt, "Интеграция со скорингом", "Java (обработчики Camunda)", "Вызовы скоринга: полный / предварительный / упрощённый")
+  Component(smsInt, "Модуль СМС-уведомлений", "Java (новый)", "Отправка статусов заявки через СМС-шлюз")
+  Component(absInt, "Интеграция с АБС", "Существующая", "Пакетная передача одобренных заявок раз в сутки")
+  Component(ccUi, "UI менеджеров кредитования", "Существующий", "Рабочее место обработки заявок")
+  ContainerDb(ccDb, "БД конвейера", "Oracle", "Заявки, статусы, офферы, очередь событий")
+}
+
+System_Boundary(sc, "Система кредитного скоринга") {
+  Component(scoreApi, "REST API скоринга", "Flask (существующий)", "Синхронный расчёт скоринг-балла")
+  Component(ml, "ML-модель", "Python (существующий)", "Расчёт рейтинга клиента по модели")
+  Component(bkiInt, "Коннектор БКИ", "Python (существующий)", "Онлайн-запросы кредитной истории")
+  Component(loader, "Загрузчик данных", "Python (существующий)", "Пакетная загрузка из БД АБС и конвейера раз в сутки")
+  ContainerDb(scoreDb, "БД скоринга", "PostgreSQL", "Снимки данных, результаты скоринга")
+}
+
+Rel(newClient, site, "Заявка (Ф. И. О., телефон, паспорт)", "HTTPS/TLS")
+Rel(site, ccApi, "Заявка; предварительное решение", "REST, TLS")
+Rel(client, ib, "Офферы, заявка, СМС-код", "HTTPS/TLS")
+Rel(ib, ccApi, "Заявка, чтение офферов, события клиента", "REST, TLS")
+Rel(frontManager, abs, "Продолжение заявки", "Десктоп-клиент")
+Rel(abs, ccApi, "Поиск заявки по сквозному ID", "REST, TLS")
+
+Rel(creditManager, ccUi, "Обработка заявок", "HTTPS")
+Rel(ccUi, bpm, "Задачи процесса", "")
+Rel(ccApi, bpm, "Создание/продвижение процесса заявки", "Java API")
+Rel(ccApi, ccDb, "Чтение/запись", "")
+Rel(offers, ccDb, "Офферы, очередь событий", "")
+Rel(offers, scoringInt, "Скоринг по событию (вне пиков, throttling)", "")
+Rel(bpm, scoringInt, "Скоринг при обработке заявки", "")
+Rel(bpm, smsInt, "События смены статуса", "")
+Rel(smsInt, sms, "СМС о статусе заявки", "")
+Rel(bpm, absInt, "Одобренные заявки", "")
+Rel(absInt, abs, "Пакетная передача раз в сутки", "Интеграция по БД")
+
+Rel(scoringInt, scoreApi, "Запрос скоринга", "REST, TLS")
+Rel(scoreApi, ml, "Расчёт", "")
+Rel(scoreApi, bkiInt, "Кредитная история", "")
+Rel(bkiInt, bki, "REST API, онлайн", "HTTPS")
+Rel(loader, scoreDb, "Загрузка снимков данных", "")
+Rel(ml, scoreDb, "Данные для расчёта", "")
+
+@enduml
