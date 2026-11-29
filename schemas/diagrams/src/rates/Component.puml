@@ -1,0 +1,50 @@
+@startuml
+!define RELATIVE_INCLUDE
+
+title Диаграмма компонентов — передача ставок в кол-центры
+
+top to bottom direction
+
+!include C4_Component.puml
+
+Person(ccOperator, "Оператор кол-центра", "")
+Person(partnerOperator, "Оператор партнёрского кол-центра", "")
+Person(boDeposit, "Менеджер бэк-офиса депозитов", "")
+Person(boCredit, "Менеджер бэк-офиса кредитов", "")
+
+System_Ext(partnerCC, "Система партнёрского кол-центра", "Только файловый обмен")
+Container(sftp, "SFTP-сервер банка", "Инфраструктура банка", "Каталог публикации файлов ставок для партнёра")
+
+System_Boundary(cc, "Система кол-центра") {
+  Component(ccUi, "Веб-интерфейс КЦ", "React.js", "Панель актуальных ставок с отметкой времени обновления")
+  Component(ccRates, "Сервис ставок КЦ", "Java Spring Boot (новое расширение)", "REST для UI; кэш ставок с TTL; признак актуальности")
+  Component(ccCore, "Ядро платформы КЦ", "Java Spring Boot (подрядчик)", "Обращения, скрипты звонков")
+  ContainerDb(ccDb, "БД КЦ", "PostgreSQL", "Обращения, кэш ставок")
+}
+
+System_Boundary(absB, "АБС") {
+  Component(desktop, "Десктоп-клиент АБС", "Delphi", "Ведение ставок")
+  Component(absApi, "API-модуль АБС", "REST поверх PL/SQL", "GET /rates — актуальные ставки с версией")
+  Component(exportJob, "Экспорт ставок", "PL/SQL job (новый)", "Формирует файл ставок по расписанию и при изменении ставок")
+  Component(ratesMod, "Модуль справочника ставок", "PL/SQL", "Ведение ставок, разграничение прав, история")
+  ContainerDb(oracle, "БД АБС", "Oracle", "Ставки, история изменений")
+}
+
+Rel(ccOperator, ccUi, "Открывает панель ставок", "HTTPS")
+Rel(ccUi, ccRates, "Запрашивает ставки", "REST")
+Rel(ccRates, ccDb, "Читает/пишет кэш", "")
+Rel(ccRates, absApi, "Периодически обновляет кэш", "REST, TLS")
+Rel(ccUi, ccCore, "Работа с обращениями", "")
+
+Rel(boDeposit, desktop, "Ведёт ставки", "")
+Rel(boCredit, desktop, "Согласует ставки (свой раздел)", "")
+Rel(desktop, ratesMod, "Вызовы процедур", "")
+Rel(absApi, ratesMod, "Чтение ставок", "PL/SQL")
+Rel(exportJob, ratesMod, "Чтение ставок", "PL/SQL")
+Rel(ratesMod, oracle, "Чтение/запись", "PL/SQL")
+
+Rel(exportJob, sftp, "Публикует файл ставок (CSV/XLSX, версия, контрольная сумма)", "SFTP")
+Rel(partnerCC, sftp, "Забирает файл по расписанию", "SFTP")
+Rel(partnerOperator, partnerCC, "Смотрит ставки из файла", "Веб-интерфейс")
+
+@enduml
