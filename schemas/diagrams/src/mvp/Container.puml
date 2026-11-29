@@ -1,0 +1,60 @@
+@startuml
+!define RELATIVE_INCLUDE
+
+title Диаграмма контейнеров — интернет-банк и АБС (MVP депозиты)
+
+top to bottom direction
+
+!include C4_Container.puml
+
+Person(newClient, "Потенциальный клиент", "")
+Person(client, "Клиент банка", "")
+Person(ccManager, "Менеджер кол-центра", "")
+Person(boDeposit, "Менеджер бэк-офиса депозитов", "")
+Person(boCredit, "Менеджер бэк-офиса кредитов", "")
+
+System(site, "Сайт", "PHP, React.js. Форма заявки на депозит")
+System(ccSys, "Система кол-центра", "React.js, Java Spring Boot. Приём заявок с сайта, просмотр ставок")
+System(sms, "СМС-шлюз", "Отправка СМС")
+System_Ext(telecom, "Телеком-оператор", "")
+
+System_Boundary(ib, "Интернет-банк") {
+  Container(webapp, "Веб-приложение интернет-банка", "ASP.NET MVC 4.5", "Раздел депозитов: список ставок, форма заявки, статус заявки")
+  Container(depositApi, "Сервис депозитов", "ASP.NET Core (новый микросервис)", "Приём заявок, СМС-подтверждение, очередь для бэк-офиса, кэш ставок, идемпотентность")
+  ContainerDb(depositDb, "БД сервиса депозитов", "MS SQL", "Заявки, ключи идемпотентности, очередь обработки, кэш ставок")
+}
+
+System_Boundary(absB, "АБС") {
+  Container(desktop, "Десктоп-клиент АБС", "Delphi", "Рабочее место бэк-офиса: ставки, очередь заявок, открытие депозита")
+  Container(absApi, "API-модуль АБС", "Новый компонент (REST поверх PL/SQL)", "Приём заявок от сервиса депозитов, выдача актуальных ставок каналам")
+  Container(ratesMod, "Модуль справочника ставок", "PL/SQL (новый)", "Ведение ставок, разграничение прав бэк-офисов, история изменений")
+  Container(depositMod, "Модуль депозитов", "PL/SQL (существующий)", "Открытие и учёт депозитов, проведение операций")
+  ContainerDb(oracle, "БД АБС", "Oracle", "Ставки, заявки, счета, операции")
+}
+
+Rel(newClient, site, "Заявка на депозит", "HTTPS/TLS")
+Rel(site, ccSys, "Передача заявки", "REST, TLS")
+Rel(ccManager, ccSys, "Обработка заявки, особые условия", "HTTPS")
+
+Rel(client, webapp, "Просмотр ставок, подача заявки", "HTTPS/TLS")
+Rel(webapp, depositApi, "Заявка, запрос СМС-кода, статус", "REST, TLS")
+Rel(depositApi, depositDb, "Чтение/запись", "TDS")
+Rel(depositApi, sms, "СМС-код подтверждения", "")
+
+Rel(depositApi, absApi, "Регистрация заявки", "REST, TLS")
+Rel(depositApi, absApi, "Чтение ставок (с кэшированием)", "REST, TLS")
+Rel(ccSys, absApi, "Чтение ставок", "REST, TLS")
+
+Rel(boDeposit, desktop, "Ведение ставок, обработка заявок", "")
+Rel(boCredit, desktop, "Согласование ставок (свой раздел)", "")
+Rel(desktop, ratesMod, "Вызовы процедур", "")
+Rel(desktop, depositMod, "Вызовы процедур", "")
+Rel(absApi, ratesMod, "Чтение ставок", "PL/SQL")
+Rel(absApi, depositMod, "Передача заявки", "PL/SQL")
+Rel(ratesMod, oracle, "Чтение/запись", "PL/SQL")
+Rel(depositMod, oracle, "Чтение/запись", "PL/SQL")
+
+Rel(depositMod, sms, "СМС о ставке и открытии депозита", "")
+Rel(sms, telecom, "Отправка СМС", "")
+
+@enduml

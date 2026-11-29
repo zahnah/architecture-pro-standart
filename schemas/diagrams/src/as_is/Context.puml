@@ -1,0 +1,61 @@
+@startuml
+!define RELATIVE_INCLUDE
+
+title Схема интеграции приложений банка «Стандарт» (текущее состояние)
+
+top to bottom direction
+
+!include C4_Context.puml
+
+Person(client, "Клиент", "Клиент или потенциальный клиент банка")
+Person(frontManager, "Менеджер отделения", "Фронт-офис: обслуживание клиентов в отделениях")
+Person(backDeposit, "Менеджер бэк-офиса депозитов", "Обработка заявок на депозиты, расчёт ставок")
+Person(backCredit, "Менеджер бэк-офиса кредитов", "Обработка кредитных заявок, анализ кредитного риска")
+Person(ccOperator, "Оператор кол-центра", "Приём звонков клиентов")
+Person(partnerOperator, "Оператор партнёрского кол-центра", "Внешний кол-центр, работает по скриптам")
+
+System_Ext(partnerCC, "Система партнёрского кол-центра", "Внешняя система партнёра")
+System_Ext(bki, "Бюро кредитных историй", "Внешняя система, REST API")
+System_Ext(telecom, "Телеком-оператор", "Внешний оператор отправки СМС")
+System_Ext(excelRates, "Excel-файлы ставок", "Расчёт ставок по депозитам вручную, обмен по e-mail")
+
+Enterprise_Boundary(bank, "Банк «Стандарт»") {
+  System(site, "Сайт", "PHP, React.js. Только маркетинговая информация")
+  System(ib, "Интернет-банк", "ASP.NET MVC 4.5, MS SQL. Платежи, открытие текущих счетов. Ядро — у подрядчика")
+  System(abs, "АБС", "Delphi-клиент, Oracle, логика на PL/SQL. Учёт операций, бухгалтерия, платежи")
+  System(ccSystem, "Система кол-центра", "Платформа подрядчика: React.js, Java Spring Boot, PostgreSQL")
+  System(conveyor, "Кредитный конвейер", "Camunda BPM, Oracle. Обработка кредитных заявок")
+  System(scoring, "Система кредитного скоринга", "Python, Flask REST API, PostgreSQL, ML-модель")
+  System(smsGateway, "СМС-шлюз", "Поддерживается IT-отделом банка")
+}
+
+Rel(client, site, "Просмотр маркетинговой информации", "HTTPS")
+Rel(client, ib, "Платежи, открытие текущих счетов", "HTTPS")
+Rel(client, frontManager, "Личное обращение в отделении", "")
+Rel(client, ccOperator, "Звонок", "Телефония")
+Rel(client, partnerOperator, "Звонок", "Телефония")
+
+Rel(frontManager, abs, "Ведение счетов, заявки на депозиты и кредиты, загрузка документов", "Десктоп-клиент Delphi")
+Rel(backDeposit, abs, "Обработка заявок, назначение ставки", "Десктоп-клиент Delphi")
+Rel(backCredit, abs, "Анализ кредитного риска (свой раздел АБС)", "Десктоп-клиент Delphi")
+Rel(ccOperator, ccSystem, "Заведение обращений", "Веб-интерфейс")
+Rel(partnerOperator, partnerCC, "Работа по скриптам", "Веб-интерфейс")
+
+Rel(ib, abs, "⚠️ Прямая интеграция с базой данных", "MS SQL → Oracle")
+Rel(ccSystem, abs, "Передача обращений о депозитах", "Интеграция")
+
+Rel(abs, conveyor, "⚠️ Передача кредитных заявок раз в сутки", "Интеграция по БД, Oracle")
+Rel(conveyor, abs, "⚠️ Финальные статусы заявок раз в сутки", "Интеграция по БД, Oracle")
+Rel(conveyor, scoring, "Запрос скоринга при обработке заявки", "REST API")
+Rel(scoring, bki, "Запрос кредитной истории онлайн", "REST API")
+Rel(abs, scoring, "⚠️ Данные о клиентах и платежах раз в сутки", "Из БД Oracle")
+Rel(conveyor, scoring, "⚠️ Данные о платежах по кредитным договорам раз в сутки", "Из БД Oracle")
+
+Rel(abs, smsGateway, "Отправка СМС-уведомлений клиентам", "")
+Rel(smsGateway, telecom, "Отправка СМС", "")
+
+Rel(backDeposit, excelRates, "⚠️ Расчёт ставок вручную, рассылка по e-mail ежедневно", "E-mail")
+Rel(backCredit, backDeposit, "⚠️ Данные о кредитном риске для спец. ставок письмом", "E-mail")
+Rel(backDeposit, partnerOperator, "Скрипты звонков", "Ручная передача")
+
+@enduml
